@@ -2,6 +2,80 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 
+from PyEMD import EMD
+from scipy.signal import hilbert
+from scipy.special import rel_entr
+from matplotlib.colors import Normalize
+
+plt.rcParams.update({
+    'font.size': 14,
+    'axes.titlesize': 17,
+    'axes.labelsize': 15,
+    'xtick.labelsize': 13,
+    'ytick.labelsize': 13,
+    'legend.fontsize': 13,
+})
+
+# ==========================================================
+# FUNÇÃO PARA CALCULAR A HHT
+# ==========================================================
+
+def calcular_hht(sinal, fs):
+
+    sinal = np.asarray(sinal, dtype=float).ravel()
+
+    # Remove a média
+    sinal = sinal - np.mean(sinal)
+
+    n = len(sinal)
+
+    # Decomposição Empirical Mode Decomposition (EMD)
+    emd = EMD()
+    imfs = emd.emd(sinal)
+
+    if imfs.size == 0:
+        raise ValueError("Não foi possível obter IMFs pela EMD.")
+
+    tempos = []
+    frequencias = []
+    amplitudes = []
+
+    # Transformada de Hilbert de cada IMF
+    for imf in imfs:
+
+        sinal_analitico = hilbert(imf)
+
+        # Amplitude instantânea
+        amplitude = np.abs(sinal_analitico)
+
+        # Fase instantânea
+        fase = np.unwrap(np.angle(sinal_analitico))
+
+        # Frequência instantânea
+        frequencia = (
+            np.gradient(fase) * fs / (2.0 * np.pi)
+        )
+
+        tempo = np.arange(n) / fs
+
+        # Mantém frequências positivas até Nyquist
+        mascara = (
+            np.isfinite(frequencia) &
+            np.isfinite(amplitude) &
+            (frequencia > 0) &
+            (frequencia <= fs / 2)
+        )
+
+        tempos.extend(tempo[mascara])
+        frequencias.extend(frequencia[mascara])
+        amplitudes.extend(amplitude[mascara])
+
+    return (
+        np.asarray(tempos),
+        np.asarray(frequencias),
+        np.asarray(amplitudes)
+    )
+
 # ==========================================================
 # CONFIGURAÇÕES
 # ==========================================================
@@ -207,38 +281,13 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
         )
 
     # ======================================================
-    # SALVAR ESPECTROS EM TXT
-    # ======================================================
-
-    dados_fft = np.column_stack((
-        freq_real,
-        amp_real,
-        amp_prev,
-        diferenca
-    ))
-
-    arquivo_txt = os.path.join(
-        PASTA_SAIDA,
-        f"fft_{modelo}.txt"
-    )
-
-    np.savetxt(
-        arquivo_txt,
-        dados_fft,
-        delimiter=";",
-        header="frequencia;amplitude_real;amplitude_prevista;diferenca",
-        comments="",
-        fmt="%.10f"
-    )
-
-    # ======================================================
     # GRÁFICO COMPARATIVO
     # ======================================================
 
     fig, axes = plt.subplots(
         2,
         1,
-        figsize=(12, 8),
+        figsize=(14, 9),
         sharex=True
     )
 
@@ -261,12 +310,21 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
     )
 
     axes[0].set_title(
-        f"FFT - Modelo {modelo.upper()}"
+        f"FFT - Modelo {modelo.upper()}",
+        fontsize=20,
+        pad=12
     )
 
-    axes[0].set_ylabel("Amplitude")
+    axes[0].set_ylabel("Amplitude", fontsize=18)
 
-    axes[0].legend()
+    axes[0].legend(fontsize=17)
+
+    axes[1].set_xlabel("Frequência", fontsize=18)
+
+    axes[1].set_ylabel(
+        "|A real - A previsto|",
+        fontsize=18
+    )
 
     axes[0].grid(
         True,
@@ -298,146 +356,218 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
     )
 
     # ------------------------------------------------------
-    # ERRO NO TÍTULO DO GRÁFICO
+    # ERRO ESPECRAL
     # ------------------------------------------------------
 
     if np.isfinite(erro_relativo):
 
         axes[1].set_title(
-            f"Erro espectral relativo: {erro_relativo:.4f}%"
+            f"Erro espectral relativo: {erro_relativo:.4f}%",
+            fontsize=19,
+            pad=10
         )
-
     plt.tight_layout()
 
-    arquivo_png = os.path.join(
+    # ------------------------------------------------------
+    # SALVAR GRÁFICO EM PDF
+    # ------------------------------------------------------
+
+    arquivo_pdf = os.path.join(
         PASTA_SAIDA,
-        f"fft_{modelo}.png"
+        f"fft_{modelo}.pdf"
     )
 
     plt.savefig(
-        arquivo_png,
-        dpi=300
+        arquivo_pdf,
+        format="pdf",
+        bbox_inches="tight"
+    )
+
+    # ======================================================
+    # KL Divergence / Similarity
+    # ======================================================
+    
+    epsilon = 1e-12
+
+    p = amp_real / np.sum(amp_real)
+    q = amp_prev / np.sum(amp_prev)
+
+    p = np.maximum(p, epsilon)
+    q = np.maximum(q, epsilon)
+
+    p /= np.sum(p)
+    q /= np.sum(q)
+
+    kl_pq = np.sum(rel_entr(p, q))
+    kl_qp = np.sum(rel_entr(q, p))
+
+    kl_simetrica = 0.5 * (kl_pq + kl_qp)
+    similaridade_kl = np.exp(-kl_simetrica)
+
+    print(f"KL simétrica: {kl_simetrica:.6f}")
+    print(f"Similaridade KL: {similaridade_kl * 100:.2f}%")
+
+    # ======================================================
+    # HILBERT-HUANG TRANSFORM (HHT)
+    # ======================================================
+
+    print("\nCalculando HHT...")
+
+    # HHT da série real
+    tempo_real, freq_hht_real, amp_hht_real = calcular_hht(
+        real_modelo, FS
+    )
+
+    # HHT da série prevista
+    tempo_prev, freq_hht_prev, amp_hht_prev = calcular_hht(
+        previsto, FS
+    )
+
+    # Escala de cores comum aos dois gráficos
+    amplitudes_combinadas = np.concatenate([
+        amp_hht_real,
+        amp_hht_prev
+    ])
+
+    vmax = np.percentile(amplitudes_combinadas, 99)
+
+    if vmax <= 0:
+        vmax = 1.0
+
+    normalizacao = Normalize(vmin=0, vmax=vmax)
+
+    # ------------------------------------------------------
+    # GRÁFICO HHT
+    # ------------------------------------------------------
+
+    fig, axes = plt.subplots(
+        2,
+        1,
+        figsize=(14, 9),
+        sharex=True
+    )
+
+    grafico_real = axes[0].scatter(
+        tempo_real,
+        freq_hht_real,
+        c=amp_hht_real,
+        cmap="viridis",
+        norm=normalizacao,
+        s=8,
+        alpha=0.8
+    )
+
+    axes[0].set_title(
+        f"HHT - Série Real ({modelo.upper()})",
+        fontsize=20,
+        pad=12
+    )
+
+    axes[0].set_ylabel(
+        "Frequência (Hz)",
+        fontsize=18
+    )
+
+    axes[0].grid(True, alpha=0.3)
+
+    axes[1].scatter(
+        tempo_prev,
+        freq_hht_prev,
+        c=amp_hht_prev,
+        cmap="viridis",
+        norm=normalizacao,
+        s=8,
+        alpha=0.8
+    )
+
+    axes[1].set_title(
+        f"HHT - Série Prevista ({modelo.upper()})",
+        fontsize=20,
+        pad=12
+    )
+
+    axes[1].set_xlabel(
+        "Tempo (s)",
+        fontsize=18
+    )
+
+    axes[1].set_ylabel(
+        "Frequência (Hz)",
+        fontsize=18
+    )
+
+    axes[1].grid(True, alpha=0.3)
+
+    fig.subplots_adjust(
+        left=0.10,
+        right=0.88,
+        bottom=0.10,
+        top=0.92,
+        hspace=0.35
+    )
+
+    # Eixo exclusivo para a barra de cores, à direita
+    cax = fig.add_axes([0.90, 0.15, 0.025, 0.70])
+
+    fig.colorbar(
+        grafico_real,
+        cax=cax,
+        label="Amplitude instantânea"
+    )
+
+    # ------------------------------------------------------
+    # SALVAR HHT EM PDF
+    # ------------------------------------------------------
+
+    arquivo_hht = os.path.join(
+        PASTA_SAIDA,
+        f"hht_{modelo}.pdf"
+    )
+
+    plt.savefig(
+        arquivo_hht,
+        format="pdf",
+        bbox_inches="tight"
     )
 
     plt.close(fig)
 
-    print(f"FFT salva em: {arquivo_txt}")
+    print(f"FFT salva em: {arquivo_pdf}")
 
-    print(f"Gráfico salvo em: {arquivo_png}")
+    print(f"HHT salva em: {arquivo_hht}")
+
+    plt.close(fig)
 
 
 # ==========================================================
 # RESUMO FINAL DO ERRO ESPECTRAL
 # ==========================================================
 
-arquivo_resumo = os.path.join(
-    PASTA_SAIDA,
-    "resumo_erros.txt"
-)
+print("\n" + "=" * 65)
+print("RELATÓRIO DE ERRO ESPECTRAL")
+print("=" * 65)
 
-with open(
-    arquivo_resumo,
-    "w",
-    encoding="utf-8"
-) as f:
+if resultados_erros:
 
-    f.write("RELATORIO DE ERRO ESPECTRAL\n")
+    for modelo, erro in resultados_erros:
 
-    f.write("=" * 65 + "\n\n")
+        if np.isfinite(erro):
 
-    # ------------------------------------------------------
-    # 1. DEFINIÇÃO DA MÉTRICA
-    # ------------------------------------------------------
+            print(
+                f"{modelo}: erro espectral relativo = "
+                f"{erro:.6f}%"
+            )
 
-    f.write(
-        "1. O QUE E O ERRO ESPECTRAL RELATIVO?\n\n"
-    )
+        else:
 
-    f.write(
-        "O erro espectral relativo mede a diferenca entre as amplitudes "
-        "do espectro de frequencias do sinal real e do sinal previsto "
-        "pelo modelo. O resultado e expresso em porcentagem.\n\n"
-    )
-
-    f.write(
-        "A metrica permite avaliar o quanto o modelo reproduz a "
-        "distribuicao das oscilacoes do sinal no dominio da frequencia.\n\n"
-    )
+            print(
+                f"{modelo}: erro indefinido "
+                "(espectro real sem amplitude total)."
+            )
 
     # ------------------------------------------------------
-    # 2. FÓRMULA
+    # COMPARAÇÃO ENTRE OS MODELOS
     # ------------------------------------------------------
-
-    f.write(
-        "2. FORMULA UTILIZADA\n\n"
-    )
-
-    f.write(
-        "Erro espectral relativo (%) =\n"
-        "100 * soma(|A_real(k) - A_previsto(k)|) / soma(A_real(k))\n\n"
-    )
-
-    f.write("Onde:\n")
-
-    f.write(
-        "- A_real(k): amplitude da frequencia k no espectro real.\n"
-    )
-
-    f.write(
-        "- A_previsto(k): amplitude da frequencia k no espectro previsto.\n"
-    )
-
-    f.write(
-        "- A diferenca absoluta e calculada para cada componente "
-        "de frequencia.\n"
-    )
-
-    f.write(
-        "- O denominador corresponde a soma das amplitudes do "
-        "espectro real.\n\n"
-    )
-
-    # ------------------------------------------------------
-    # 3. RESULTADOS
-    # ------------------------------------------------------
-
-    f.write(
-        "3. RESULTADOS\n\n"
-    )
-
-    if resultados_erros:
-
-        for modelo, erro in resultados_erros:
-
-            if np.isfinite(erro):
-
-                f.write(
-                    f"{modelo}: erro espectral relativo = "
-                    f"{erro:.6f}%\n"
-                )
-
-            else:
-
-                f.write(
-                    f"{modelo}: erro indefinido "
-                    "(espectro real sem amplitude total).\n"
-                )
-
-    else:
-
-        f.write(
-            "Nenhum modelo foi avaliado.\n"
-        )
-
-    f.write("\n")
-
-    # ------------------------------------------------------
-    # 4. COMPARAÇÃO
-    # ------------------------------------------------------
-
-    f.write(
-        "4. COMPARACAO ENTRE OS MODELOS\n\n"
-    )
 
     erros_validos = [
         (modelo, erro)
@@ -447,126 +577,38 @@ with open(
 
     if erros_validos:
 
-        melhor = min(
+        ordenados = sorted(
             erros_validos,
             key=lambda x: x[1]
         )
 
-        f.write(
-            f"O menor erro espectral relativo foi obtido pelo modelo "
-            f"{melhor[0]}, com {melhor[1]:.6f}%.\n\n"
+        print("\nComparação entre os modelos:")
+
+        melhor = ordenados[0]
+
+        print(
+            f"Menor erro: {melhor[0]} "
+            f"({melhor[1]:.6f}%)"
         )
 
-        f.write(
-            "Um erro menor indica maior concordancia global entre as "
-            "amplitudes espectrais previstas e reais, segundo esta metrica.\n\n"
-        )
-
-        if len(erros_validos) >= 2:
-
-            ordenados = sorted(
-                erros_validos,
-                key=lambda x: x[1]
-            )
+        if len(ordenados) >= 2:
 
             segundo = ordenados[1]
 
-            f.write(
-                f"O modelo {segundo[0]} apresentou erro de "
-                f"{segundo[1]:.6f}%.\n\n"
+            print(
+                f"Segundo menor erro: {segundo[0]} "
+                f"({segundo[1]:.6f}%)"
             )
 
-    else:
+else:
 
-        f.write(
-            "Nao foi possivel comparar os modelos porque nao ha "
-            "resultados validos.\n\n"
-        )
-
-    # ------------------------------------------------------
-    # 5. INTERPRETAÇÃO
-    # ------------------------------------------------------
-
-    f.write(
-        "5. COMO INTERPRETAR O RESULTADO\n\n"
-    )
-
-    f.write(
-        "Quanto menor o erro espectral relativo, maior a concordancia "
-        "entre os espectros de amplitude real e previsto.\n\n"
-    )
-
-    f.write(
-        "Exemplo ilustrativo: um erro de 5% indica uma diferenca "
-        "espectral relativa menor do que um erro de 20%. Esses valores "
-        "nao constituem limites universais de qualidade.\n\n"
-    )
-
-    f.write(
-        "O erro nao significa que o modelo errou essa porcentagem em "
-        "cada frequencia, nem que o erro da previsao no dominio do "
-        "tempo seja igual a esse valor.\n\n"
-    )
-
-    # ------------------------------------------------------
-    # 6. LIMITAÇÕES
-    # ------------------------------------------------------
-
-    f.write(
-        "6. LIMITACOES DA METRICA\n\n"
-    )
-
-    f.write(
-        "A FFT compara as amplitudes por frequencia, mas nao avalia "
-        "diretamente se os picos e vales previstos ocorrem nos mesmos "
-        "instantes que os do sinal real.\n\n"
-    )
-
-    f.write(
-        "Neste codigo, a media de cada sinal e removida antes da FFT. "
-        "Assim, a comparacao se concentra nas oscilacoes, sem avaliar "
-        "diretamente a diferenca entre os niveis medios.\n\n"
-    )
-
-    f.write(
-        "Dois sinais podem apresentar espectros semelhantes e, ainda "
-        "assim, ter erros temporais significativos.\n\n"
-    )
-
-    # ------------------------------------------------------
-    # 7. RECOMENDAÇÕES
-    # ------------------------------------------------------
-
-    f.write(
-        "7. RECOMENDACOES PARA AVALIACAO DOS MODELOS\n\n"
-    )
-
-    f.write(
-        "Recomenda-se complementar o erro espectral relativo com:\n\n"
-        "- MAE: erro absoluto medio entre valores reais e previstos.\n"
-        "- RMSE: raiz do erro quadratico medio.\n"
-        "- R2: coeficiente de determinacao.\n\n"
-    )
-
-    f.write(
-        "A combinacao dessas metricas permite avaliar tanto a "
-        "concordancia espectral quanto a precisao das previsoes "
-        "no dominio do tempo.\n"
-    )
+    print("Nenhum modelo foi avaliado.")
 
 
 # ==========================================================
 # FINALIZAÇÃO
 # ==========================================================
 
-print(
-    f"\nRelatorio salvo em: {arquivo_resumo}"
-)
-
-print(
-    f"Modelos processados: {len(resultados_erros)}"
-)
-
-print(
-    "Processamento concluido."
-)
+print("\n" + "=" * 65)
+print(f"Modelos processados: {len(resultados_erros)}")
+print("Processamento concluído.")
