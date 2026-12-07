@@ -1162,62 +1162,106 @@ def ceemdan_lstm(new_data,i,look_back,data_partition,cap):
 def proposed_method(
         datasets, look_back, data_partition, cap,
         lstm=True, gru=False, drop_extend=False, bilstm=False,
-        bigru=False, transformer=False, hilbert=False, flag='', save=True,
+        bigru=False, transformer=False, hilbert=False,
+        ceemdan=True, ewt=True,
+        flag='', save=True,
     ):
-
     # ============================================================
-    # 1. DECOMPOSIÇÃO CEEMDAN
+    # 1. DECOMPOSIÇÃO: CEEMDAN OU EMD
     # ============================================================
 
     s = np.ascontiguousarray(
         np.asarray(datasets, dtype=np.float64).reshape(-1)
     )
 
-    emd_ = CEEMDAN(
-        # trials=10,
-        epsilon=0.05,
-        parallel=False
+    if ceemdan:
+
+        logger.info("Aplicando CEEMDAN...")
+
+        emd_ = CEEMDAN(
+            epsilon=0.05,
+            parallel=False
+        )
+
+        emd_.noise_seed(12345)
+
+        IMFs = emd_.ceemdan(s)
+
+        method_name = "CEEMDAN"
+
+    else:
+
+        logger.info("Aplicando EMD...")
+
+        emd_ = EMD()
+
+        IMFs = emd_.emd(s)
+
+        method_name = "EMD"
+
+    logger.info(
+        "%s - Shape IMFs: %s",
+        method_name,
+        IMFs.shape
     )
-
-    emd_.noise_seed(12345)
-
-    IMFs = emd_.ceemdan(s)
-
-    logger.info("Shape IMFs: %s", IMFs.shape)
 
     full_imf = pd.DataFrame(IMFs)
-    ceemdan1 = full_imf.T
+    components = full_imf.T
 
     # ============================================================
-    # 2. APLICAÇÃO DA EWT NA PRIMEIRA IMF
+    # 2. APLICAÇÃO OPCIONAL DA EWT
     # ============================================================
 
-    imf1 = ceemdan1.iloc[:, 0]
+    if ewt:
 
-    ewt, mfb, boundaries = ewtpy.EWT1D(imf1, N=3)
+        logger.info("Aplicando EWT na primeira IMF...")
 
-    df_ewt = pd.DataFrame(ewt)
+        imf1 = components.iloc[:, 0].to_numpy()
 
-    df_ewt.drop(df_ewt.columns[2], axis=1, inplace=True)
+        ewt_components, mfb, boundaries = ewtpy.EWT1D(
+            imf1,
+            N=3
+        )
 
-    denoised = df_ewt.sum(axis=1, skipna=True)
+        df_ewt = pd.DataFrame(ewt_components)
 
-    ceemdan_without_imf1 = ceemdan1.iloc[:, 1:]
+        # Remove a terceira componente
+        df_ewt.drop(
+            df_ewt.columns[2],
+            axis=1,
+            inplace=True
+        )
 
-    new_ceemdan = pd.concat(
-        [denoised, ceemdan_without_imf1],
-        axis=1
-    )
+        denoised = df_ewt.sum(axis=1, skipna=True)
 
-    logger.info("Componentes para previsão: %s", new_ceemdan.shape[1])
+        remaining_components = components.iloc[:, 1:]
 
-    for i in range(new_ceemdan.shape[1]):
+        new_components = pd.concat(
+            [denoised, remaining_components],
+            axis=1
+        )
 
-        component = new_ceemdan.iloc[:, i].to_numpy()
+        logger.info("EWT aplicada com sucesso.")
+
+    else:
+
+        logger.info("EWT desativada. Mantendo IMFs originais.")
+
+        new_components = components.copy()
+
+        logger.info(
+            "Componentes para previsão: %s",
+            new_components.shape[1]
+        )
+
+
+    for i in range(new_components.shape[1]):
+
+        component = new_components.iloc[:, i].to_numpy()
 
         logger.info(
             f"Componente {i + 1}: "
-            f"mínimo={np.min(component):.8f}, " 
+            f"mínimo={np.min(component):.8f}, "
             f"máximo={np.max(component):.8f}, "
             f"desvio={np.std(component):.8f}, "
             f"NaN={np.isnan(component).sum()}, "
@@ -1234,7 +1278,7 @@ def proposed_method(
 
         logger.info("Aplicando HHT...")
 
-        sample_rate = 1.0    # Verificar
+        sample_rate = 1/600
 
         IP, IF, IA = emd.spectra.frequency_transform(
             new_ceemdan.values,
