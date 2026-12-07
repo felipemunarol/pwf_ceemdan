@@ -61,13 +61,13 @@ data1 = data1.reset_index(drop=True).dropna()
 dates = data1['Date']
 datasets = data1['P_avg'].values.reshape(-1, 1)
 
-log_model_start('svr_model')
+# log_model_start('svr_model')
 # res = svr_model(datasets,dates,look_back,data_partition,cap)
-res = run_cv(method=svr_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='svr')
+# res = run_cv(method=svr_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='svr')
 
-log_model_start('ann_model')
+# log_model_start('ann_model')
 # res = ann_model(datasets,dates,look_back,data_partition,cap)
-res = run_cv(method=ann_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='ann')
+# res = run_cv(method=ann_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='ann')
 
 # log_model_start('rf_model')
 # res = rf_model(new_data,i,look_back,data_partition,cap)
@@ -84,38 +84,48 @@ res = run_cv(method=ann_model, datasets=datasets, dates=dates, look_back=look_ba
 # log_model_start('ceemdan_lstm')
 # res = ceemdan_lstm(new_data,i,look_back,data_partition,cap)
 
-log_model_start('proposed_method')
+# log_model_start('proposed_method')
 # res = proposed_method(datasets, look_back, data_partition, cap)
-res = run_cv(proposed_method, datasets, dates=dates, look_back=look_back, cap=cap, lstm=True, flag='proposed_method')
+# res = run_cv(proposed_method, datasets, dates=dates, look_back=look_back, cap=cap, lstm=True, flag='proposed_method')
 
-log_model_start('proposed_method_stable_and_dropout_layer')
+log_model_start('proposed_method_without_ewt')
+# res = proposed_method(datasets, look_back, data_partition, cap)
+res = run_cv(proposed_method, datasets, dates=dates, look_back=look_back, cap=cap, lstm=True, flag='proposed_method_without_ewt',
+                ewt=False)
+
+# log_model_start('proposed_method_stable_and_dropout_layer')
 # proposed_method(datasets, look_back, data_partition, cap, drop_extend=True)
-res = run_cv(proposed_method, datasets, dates=dates,
-             look_back=look_back, cap=cap, drop_extend=True, flag='proposed_method_stable_and_dropout')
+# res = run_cv(proposed_method, datasets, dates=dates,
+#              look_back=look_back, cap=cap, drop_extend=True, flag='proposed_method_stable_and_dropout')
 
-log_model_start('proposed_method_with_bilstm')
+# log_model_start('proposed_method_with_bilstm')
 # # proposed_method(datasets, look_back, data_partition, cap, lstm=False, bilstm=True)
-res = run_cv(proposed_method, datasets, dates=dates,
-             look_back=look_back,cap=cap, lstm=False, bilstm=True, flag='bilstm')
+# res = run_cv(proposed_method, datasets, dates=dates,
+#              look_back=look_back,cap=cap, lstm=False, bilstm=True, flag='bilstm')
 
-log_model_start('proposed_method_with_gru')
+# log_model_start('proposed_method_with_gru')
 # # proposed_method(datasets, look_back, data_partition, cap, lstm=False, gru=True)
-res = run_cv(proposed_method, datasets, dates=dates,
-             look_back=look_back,cap=cap, lstm=False, gru=True, flag='gru')
+# res = run_cv(proposed_method, datasets, dates=dates,
+#              look_back=look_back,cap=cap, lstm=False, gru=True, flag='gru')
 
-log_model_start('proposed_method_with_bigru')
+# log_model_start('proposed_method_with_bigru')
 # # proposed_method(datasets, look_back, data_partition, cap, lstm=False, bigru=True)
-res = run_cv(proposed_method, datasets, dates=dates,
-             look_back=look_back,cap=cap, lstm=False, bigru=True, flag='bigru')
+# res = run_cv(proposed_method, datasets, dates=dates,
+#              look_back=look_back,cap=cap, lstm=False, bigru=True, flag='bigru')
 
-log_model_start('proposed_method_with_transformer_keras')
+# log_model_start('proposed_method_with_transformer_keras')
 # proposed_method(datasets, look_back, data_partition, cap, lstm=False, transformer=True)
-res = run_cv(proposed_method, datasets, dates=dates,
-             look_back=look_back,cap=cap, lstm=False, transformer=True, flag='transformer')
+# res = run_cv(proposed_method, datasets, dates=dates,
+#              look_back=look_back,cap=cap, lstm=False, transformer=True, flag='transformer')
 
-log_model_start('proposed_method using hilbert transform')
+log_model_start('proposed_method_with_hilbert_emd')
 # proposed_method(datasets, look_back, data_partition, cap, hilbert=True)
 res = run_cv(proposed_method, datasets, dates=dates, 
-             look_back=look_back, cap=cap, hilbert=True, flag='hilbert')
+             look_back=look_back, cap=cap, hilbert=True, ceemdan=False, flag='hilbert_emd')
+
+# log_model_start('proposed_method_with_hilbert_ceemdan)
+# proposed_method(datasets, look_back, data_partition, cap, hilbert=True)
+# res = run_cv(proposed_method, datasets, dates=dates, 
+#              look_back=look_back, cap=cap, hilbert=True, flag='hilbert')
 
 
