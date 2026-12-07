@@ -121,7 +121,7 @@ res = run_cv(proposed_method, datasets, dates=dates, look_back=look_back, cap=ca
 log_model_start('proposed_method_with_hilbert_emd')
 # proposed_method(datasets, look_back, data_partition, cap, hilbert=True)
 res = run_cv(proposed_method, datasets, dates=dates, 
-             look_back=look_back, cap=cap, hilbert=True, ceemdan=False, flag='hilbert_emd')
+             look_back=look_back, cap=cap, hilbert=True, ceemdan=False, flag='hilbert_emd', ewt=False)
 
 # log_model_start('proposed_method_with_hilbert_ceemdan)
 # proposed_method(datasets, look_back, data_partition, cap, hilbert=True)

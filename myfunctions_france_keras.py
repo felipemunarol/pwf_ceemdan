@@ -1249,10 +1249,10 @@ def proposed_method(
 
         new_components = components.copy()
 
-        logger.info(
-            "Componentes para previsão: %s",
-            new_components.shape[1]
-        )
+    logger.info(
+        "Componentes para previsão: %s",
+        new_components.shape[1]
+    )
 
 
     for i in range(new_components.shape[1]):
@@ -1281,7 +1281,7 @@ def proposed_method(
         sample_rate = 1/600
 
         IP, IF, IA = emd.spectra.frequency_transform(
-            new_ceemdan.values,
+            new_components.values,
             sample_rate,
             'nht'
         )
@@ -1295,7 +1295,7 @@ def proposed_method(
 
         hht_features = []
         
-        for i in range(new_ceemdan.shape[1]):
+        for i in range(new_components.shape[1]):
 
             component_if = IF[:, i:i+1].copy()
             component_ia = IA[:, i:i+1].copy()
@@ -1310,7 +1310,7 @@ def proposed_method(
                     "HHT não aplicável. Utilizando componente original.",
                 )
 
-                hht_component = new_ceemdan.iloc[:, i].to_numpy(
+                hht_component = new_components.iloc[:, i].to_numpy(
                     dtype=np.float32
                 ).reshape(-1, 1)
 
@@ -1354,10 +1354,10 @@ def proposed_method(
         logger.info("Utilizando componentes originais como entradas...")
 
         input_components = [
-            new_ceemdan.iloc[:, i].to_numpy(
+            new_components.iloc[:, i].to_numpy(
                 dtype=np.float32
             ).reshape(-1, 1)
-            for i in range(new_ceemdan.shape[1])
+            for i in range(new_components.shape[1])
         ]
 
     # ============================================================
@@ -1368,7 +1368,7 @@ def proposed_method(
     pred_test = []
     pred_train = []
 
-    for idx, col in enumerate(new_ceemdan.columns):
+    for idx, col in enumerate(new_components.columns):
 
         logger.info(f"\nProcessando componente {idx + 1}")
 
@@ -1379,7 +1379,7 @@ def proposed_method(
         )
 
         # Alvo: sempre a componente original
-        target = new_ceemdan[col].to_numpy(
+        target = new_components[col].to_numpy(
             dtype=np.float32
         )
 
@@ -1542,7 +1542,6 @@ def proposed_method(
         model.compile(
             loss="mse",
             optimizer=optimizer,
-            run_eagerly=True
         )
 
         # --------------------------------------------------------
