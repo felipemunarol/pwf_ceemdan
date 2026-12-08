@@ -73,7 +73,8 @@ datasets = data1['P_avg'].values.reshape(-1, 1)
 # res = rf_model(new_data,i,look_back,data_partition,cap)
 
 # log_model_start('lstm_model')
-# res = lstm_model(new_data,i,look_back,data_partition,cap)
+# res = lstm_model(datasets,dates,look_back,data_partition,cap)
+# res = lstm_model(method=svr_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='lstm')
 
 # log_model_start('emd_lstm')
 # res = emd_lstm(new_data,i,look_back,data_partition,cap)
@@ -88,10 +89,10 @@ datasets = data1['P_avg'].values.reshape(-1, 1)
 # res = proposed_method(datasets, look_back, data_partition, cap)
 # res = run_cv(proposed_method, datasets, dates=dates, look_back=look_back, cap=cap, lstm=True, flag='proposed_method')
 
-log_model_start('proposed_method_without_ewt')
+# log_model_start('proposed_method_without_ewt')
 # res = proposed_method(datasets, look_back, data_partition, cap)
-res = run_cv(proposed_method, datasets, dates=dates, look_back=look_back, cap=cap, lstm=True, flag='proposed_method_without_ewt',
-                ewt=False)
+# res = run_cv(proposed_method, datasets, dates=dates, look_back=look_back, cap=cap, lstm=True, flag='proposed_method_without_ewt',
+#                 ewt=False)
 
 # log_model_start('proposed_method_stable_and_dropout_layer')
 # proposed_method(datasets, look_back, data_partition, cap, drop_extend=True)
@@ -121,7 +122,7 @@ res = run_cv(proposed_method, datasets, dates=dates, look_back=look_back, cap=ca
 log_model_start('proposed_method_with_hilbert_emd')
 # proposed_method(datasets, look_back, data_partition, cap, hilbert=True)
 res = run_cv(proposed_method, datasets, dates=dates, 
-             look_back=look_back, cap=cap, hilbert=True, ceemdan=False, flag='hilbert_emd', ewt=False)
+             look_back=look_back, cap=cap, hilbert=True, ceemdan=False, flag='hilbert_emd')
 
 # log_model_start('proposed_method_with_hilbert_ceemdan)
 # proposed_method(datasets, look_back, data_partition, cap, hilbert=True)
