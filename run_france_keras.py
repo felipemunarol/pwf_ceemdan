@@ -72,9 +72,9 @@ datasets = data1['P_avg'].values.reshape(-1, 1)
 # log_model_start('rf_model')
 # res = rf_model(new_data,i,look_back,data_partition,cap)
 
-# log_model_start('lstm_model')
+log_model_start('lstm_model')
 # res = lstm_model(datasets,dates,look_back,data_partition,cap)
-# res = lstm_model(method=svr_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='lstm')
+res = lstm_model(method=svr_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='lstm')
 
 # log_model_start('emd_lstm')
 # res = emd_lstm(new_data,i,look_back,data_partition,cap)

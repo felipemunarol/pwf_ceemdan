@@ -368,12 +368,6 @@ def ann_model(datasets, look_back, data_partition=0.7, cap=None, flag=''):
     trainX, trainY = create_dataset(train, look_back)
     testX, testY = create_dataset(test, look_back)
 
-    if len(trainX) == 0 or len(testX) == 0:
-        raise ValueError(
-            "Dados insuficientes para criar as sequências. "
-            "Verifique look_back e o tamanho dos folds."
-        )
-
     X_train = np.asarray(trainX)
     X_test = np.asarray(testX)
 
@@ -552,91 +546,92 @@ def rf_model(new_data,i,look_back,data_partition,cap):
 ##LSTM
 def lstm_model(new_data,i,look_back,data_partition,cap):
 
-    x=i
-    data1=new_data.loc[new_data['Month'].isin(x)]
-    data1=data1.reset_index(drop=True)
-    data1=data1.dropna()
-    
-    datas=data1['P_avg']
-    datas_wind=pd.DataFrame(datas)
-    dfs=datas
-    s = dfs.values
-        
-    datasetss2=pd.DataFrame(s)
-    datasets=datasetss2.values
-    
-    train_size = int(len(datasets) * data_partition)
-    test_size = len(datasets) - train_size
-    train, test = datasets[0:train_size], datasets[train_size:len(datasets)]
+    # ==========================================================
+    # PREPARAÇÃO DOS DADOS
+    # ==========================================================
+    datasets = np.asarray(datasets).reshape(-1, 1)
 
+    train_size = int(len(datasets) * data_partition)
+
+    train = datasets[:train_size]
+    test = datasets[train_size:]
+
+    # ==========================================================
+    # CRIAÇÃO DAS SEQUÊNCIAS TEMPORAIS
+    # ==========================================================
     trainX, trainY = create_dataset(train, look_back)
     testX, testY = create_dataset(test, look_back)
 
-    X_train = pd.DataFrame(
-        trainX.reshape(trainX.shape[0], -1)
-    )
-    Y_train = pd.DataFrame(trainY)
+    X_train = np.asarray(trainX)
+    X_test = np.asarray(testX)
 
-    X_test = pd.DataFrame(
-        testX.reshape(testX.shape[0], -1)
-    )
-    Y_test = pd.DataFrame(testY)
+    y_train = np.asarray(trainY).reshape(-1, 1)
+    y_test = np.asarray(testY).ravel()
 
+    # ==========================================================
+    # NORMALIZAÇÃO
+    # ==========================================================
     sc_X = StandardScaler()
     sc_y = StandardScaler()
 
-    X = sc_X.fit_transform(X_train)
-    y = sc_y.fit_transform(Y_train)
+    X_train = sc_X.fit_transform(
+        X_train.reshape(X_train.shape[0], -1)
+    )
 
-    X1 = sc_X.transform(X_test)
-    y1 = sc_y.transform(Y_test)
+    X_test = sc_X.transform(
+        X_test.reshape(X_test.shape[0], -1)
+    )
 
-    y = y.ravel()
-    y1 = y1.ravel()
-    
-    numpy.random.seed(1234)
-    tf.random.set_seed(1234)
+    y_train = sc_y.fit_transform(y_train).reshape(-1, 1, 1)
 
+    # ==========================================================
+    # FORMATO DA ENTRADA DA ANN
+    # ==========================================================
+    X_train = X_train.reshape(
+        X_train.shape[0], 1, X_train.shape[1]
+    )
 
-    trainX1 = numpy.reshape(X, (X.shape[0], 1, X.shape[1]))
-    testX1 = numpy.reshape(X1, (X1.shape[0], 1, X1.shape[1]))
-    
-    
-    numpy.random.seed(1234)
-    tf.random.set_seed(1234)
+    X_test = X_test.reshape(
+        X_test.shape[0], 1, X_test.shape[1]
+    )
 
     model = Sequential()
-    model.add(LSTM(units = neuron,input_shape=(trainX1.shape[1], trainX1.shape[2])))
+    model.add(LSTM(units = neuron,input_shape=(X_train.shape[1], X_train.shape[2])))
     model.add(Dense(1))
     model.compile(loss='mse',optimizer=optimizer)
 
-    model.fit(trainX1, y, epochs = epochs, batch_size=batch_size,verbose=0)
-  # make predictions
-    y_pred_train = model.predict(trainX1)
-    y_pred_test = model.predict(testX1)
-    y_pred_test= numpy.array(y_pred_test).ravel()
-
-    y_pred_test=pd.DataFrame(y_pred_test)
-    y_pred_test1= sc_y.inverse_transform (y_pred_test)
-    y1=pd.DataFrame(y1)
-      
-    y_test= sc_y.inverse_transform (y1)
-       
-    #summarize the fit of the model
-    mask = y_test != 0
-    mape=numpy.mean((numpy.abs(y_test-y_pred_test1))/cap)*100
-    classic_mape = np.mean(
-        np.abs((y_test[mask] - y_pred_test1[mask]) / y_test[mask])
-    ) * 100
-    rmse= sqrt(mean_squared_error(y_test,y_pred_test1))
-    mae=metrics.mean_absolute_error(y_test,y_pred_test1)
-
+    model.fit(X_train, y, epochs = epochs, batch_size=batch_size,verbose=0)
     
-    logger.info("MAPE: %s", mape)
-    logger.info("Classic MAPE: %s", classic_mape)
-    logger.info("RMSE: %s", rmse)
-    logger.info("MAE: %s", mae)
+    # make predictions
+    y_pred_scaled = model.predict(
+        X_test,
+        verbose=0
+    ).ravel()
 
+    y_pred = sc_y.inverse_transform(
+        y_pred_scaled.reshape(-1, 1)
+    ).ravel()
+
+    mask = y_test != 0
+
+    mape = np.mean(np.abs(y_test - y_pred) / cap) * 100
+
+    if np.any(mask):
+        classic_mape = np.mean(
+            np.abs((y_test[mask] - y_pred[mask]) / y_test[mask])
+        ) * 100
+    else:
+        classic_mape = np.nan
+
+    rmse = np.sqrt(np.mean((y_test - y_pred) ** 2))
+    mae = np.mean(np.abs(y_test - y_pred))
+
+    logger.info(f"Classic MAPE: {classic_mape:.4f}%")
+    logger.info(f"MAPE: {mape:.4f}%")
+    logger.info(f"RMSE: {rmse:.4f}")
+    logger.info(f"MAE: {mae:.4f}")
+
+    return y_test, y_pred
 
 # In[24]:
 # =============================================================================
