@@ -423,10 +423,21 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
         previsto, FS
     )
 
-    # Escala de cores comum aos dois gráficos
+    # ------------------------------------------------------
+    # HHT DOS RESÍDUOS (REAL - PREVISTO)
+    # ------------------------------------------------------
+
+    residuos = real_modelo - previsto
+
+    tempo_res, freq_hht_res, amp_hht_res = calcular_hht(
+        residuos, FS
+    )
+
+    # Escala de cores comum às três representações
     amplitudes_combinadas = np.concatenate([
         amp_hht_real,
-        amp_hht_prev
+        amp_hht_prev,
+        amp_hht_res
     ])
 
     vmax = np.percentile(amplitudes_combinadas, 99)
@@ -441,9 +452,9 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
     # ------------------------------------------------------
 
     fig, axes = plt.subplots(
-        2,
+        3,
         1,
-        figsize=(14, 9),
+        figsize=(14, 12),
         sharex=True
     )
 
@@ -498,12 +509,44 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
 
     axes[1].grid(True, alpha=0.3)
 
+    # ------------------------------------------------------
+    # HHT DOS RESÍDUOS
+    # ------------------------------------------------------
+
+    grafico_res = axes[2].scatter(
+        tempo_res,
+        freq_hht_res,
+        c=amp_hht_res,
+        cmap="viridis",
+        norm=normalizacao,
+        s=8,
+        alpha=0.8
+    )
+
+    axes[2].set_title(
+        f"HHT - Resíduos (Real - Previsto) ({modelo.upper()})",
+        fontsize=20,
+        pad=12
+    )
+
+    axes[2].set_xlabel(
+        "Tempo (s)",
+        fontsize=18
+    )
+
+    axes[2].set_ylabel(
+        "Frequência (Hz)",
+        fontsize=18
+    )
+
+    axes[2].grid(True, alpha=0.3)
+
     fig.subplots_adjust(
         left=0.10,
         right=0.88,
-        bottom=0.10,
-        top=0.92,
-        hspace=0.35
+        bottom=0.08,
+        top=0.94,
+        hspace=0.45
     )
 
     # Eixo exclusivo para a barra de cores, à direita
@@ -534,7 +577,7 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
 
     print(f"FFT salva em: {arquivo_pdf}")
 
-    print(f"HHT salva em: {arquivo_hht}")
+    print(f"HHT (real, previsto e resíduos) salva em: {arquivo_hht}")
 
     plt.close(fig)
 
