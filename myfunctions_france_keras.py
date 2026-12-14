@@ -1462,40 +1462,40 @@ def proposed_method(
 
         if cnn:
 
-        inputs = tf.keras.Input(
-            shape=(trainX.shape[1], trainX.shape[2])
-        )
+            inputs = tf.keras.Input(
+                shape=(trainX.shape[1], trainX.shape[2])
+            )
 
-        x = Conv1D(
-            filters=64,
-            kernel_size=3,
-            padding='same',
-            activation='relu'
-        )(inputs)
+            x = Conv1D(
+                filters=64,
+                kernel_size=3,
+                padding='same',
+                activation='relu'
+            )(inputs)
 
-        x = BatchNormalization()(x)
+            x = BatchNormalization()(x)
 
-        x = Conv1D(
-            filters=32,
-            kernel_size=3,
-            padding='same',
-            activation='relu'
-        )(x)
+            x = Conv1D(
+                filters=32,
+                kernel_size=3,
+                padding='same',
+                activation='relu'
+            )(x)
 
-        x = BatchNormalization()(x)
+            x = BatchNormalization()(x)
 
-        x = GlobalAveragePooling1D()(x)
+            x = GlobalAveragePooling1D()(x)
 
-        x = Dense(32, activation='relu')(x)
+            x = Dense(32, activation='relu')(x)
 
-        x = Dropout(0.2)(x)
+            x = Dropout(0.2)(x)
 
-        outputs = Dense(1)(x)
+            outputs = Dense(1)(x)
 
-        model = tf.keras.Model(
-            inputs=inputs,
-            outputs=outputs
-        )
+            model = tf.keras.Model(
+                inputs=inputs,
+                outputs=outputs
+            )
 
         if transformer:
             inputs = tf.keras.Input(
