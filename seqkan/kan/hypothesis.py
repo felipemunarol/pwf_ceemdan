@@ -25,7 +25,7 @@ def detect_separability(model, x, mode='add', score_th=1e-2, res_th=1e-2, n_clus
             score_th : float
                 threshold of score
             res_th : float
-                threshold of residue
+                threshold of residual
             n_clusters : None or int
                 the number of clusters
             bias : float
@@ -181,7 +181,7 @@ def test_separability(model, x, groups, mode='add', threshold=1e-2, bias=0):
             score_th : float
                 threshold of score
             res_th : float
-                threshold of residue
+                threshold of residual
             bias : float
                 bias (for multiplicative separability)
             verbose : bool
@@ -238,7 +238,7 @@ def test_general_separability(model, x, groups, threshold=1e-2):
             score_th : float
                 threshold of score
             res_th : float
-                threshold of residue
+                threshold of residual
             bias : float
                 bias (for multiplicative separability)
             verbose : bool

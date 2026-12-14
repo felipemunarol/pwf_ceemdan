@@ -31,9 +31,18 @@ tf.config.threading.set_intra_op_parallelism_threads(1)
 tf.config.threading.set_inter_op_parallelism_threads(1)
 
 from keras.models import Sequential
-from keras.layers import Dense, Dropout, GRU
-from keras.layers import LSTM, Bidirectional
+from keras.layers import (
+    Dense,
+    Dropout,
+    GRU,
+    LSTM,
+    Bidirectional,
+    Conv1D,
+    BatchNormalization,
+    GlobalAveragePooling1D
+)
 from keras import backend as K
+
 from sklearn import metrics
 from sklearn.ensemble import RandomForestRegressor
 import numpy
@@ -1139,11 +1148,102 @@ def ceemdan_lstm(new_data,i,look_back,data_partition,cap):
     logger.info("MAE: %s", mae)
 
 
+=============================
+    logger.info("Inicio do treinamento do modelo")
+
+    pred_test = []
+    pred_train = []
+
+    for idx, col in enumerate(new_components.columns):
+
+        logger.info(f"\nProcessando componente {idx + 1}")
+
+        # Entrada: HHT ou componente original
+        features = np.asarray(
+            input_components[idx],
+            dtype=np.float32
+        )
+
+        # Alvo: sempre a componente original
+        target = new_components[col].to_numpy(
+            dtype=np.float32
+        )
+
+        # Verifica alinhamento temporal
+        if features.shape[0] != len(target):
+            raise ValueError(
+                f"Erro de dimensão na componente {idx + 1}: "
+                f"features={features.shape}, target={target.shape}"
+            )
+
+        # --------------------------------------------------------
+        # Separação treino/teste
+        # --------------------------------------------------------
+
+        train_size = int(len(target) * data_partition)
+
+        X_train_raw = features[:train_size]
+        X_test_raw = features[train_size:]
+
+        y_train_raw = target[:train_size]
+        y_test_raw = target[train_size:]
+
+        # --------------------------------------------------------
+        # Criação das janelas temporais
+        # --------------------------------------------------------
+
+        trainX, trainY = create_dataset_xy(
+            X_train_raw,
+            y_train_raw,
+            look_back
+        )
+
+        testX, testY = create_dataset_xy(
+            X_test_raw,
+            y_test_raw,
+            look_back
+        )
+
+        trainX = np.asarray(trainX, dtype=np.float32)
+        testX = np.asarray(testX, dtype=np.float32)
+
+        trainY = np.asarray(trainY, dtype=np.float32).reshape(-1, 1)
+        testY = np.asarray(testY, dtype=np.float32).reshape(-1, 1)
+
+        # --------------------------------------------------------
+        # Normalização
+        # --------------------------------------------------------
+
+        sc_X = StandardScaler()
+        sc_y = StandardScaler()
+
+        n_features = trainX.shape[2]
+
+        X = sc_X.fit_transform(
+            trainX.reshape(-1, n_features)
+        ).reshape(trainX.shape)
+
+        X1 = sc_X.transform(
+            testX.reshape(-1, n_features)
+        ).reshape(testX.shape)
+
+        y = sc_y.fit_transform(trainY)
+        y1 = sc_y.transform(testY)
+
+        # Formato: (amostras, look_back, número de features)
+        trainX = np.ascontiguousarray(X, dtype=np.float32)
+        testX = np.ascontiguousarray(X1, dtype=np.float32)
+
+        y = np.ascontiguousarray(y.reshape(-1, 1), dtype=np.float32)
+        y1 = np.ascontiguousarray(y1.reshape(-1, 1), dtype=np.float32)
+
+
+
 ##Proposed Method Hybrid CEEMDAN-EWT LSTM
 def proposed_method(
         datasets, look_back, data_partition, cap,
         lstm=True, gru=False, drop_extend=False, bilstm=False,
-        bigru=False, transformer=False, hilbert=False,
+        bigru=False, transformer=False, cnn=False, hilbert=False,
         ceemdan=True, ewt=True,
         flag='', save=True,
     ):
@@ -1343,95 +1443,7 @@ def proposed_method(
 
     # ============================================================
     # 4. PREVISÃO INDIVIDUAL DE CADA COMPONENTE
-    # ============================================================
-    logger.info("Inicio do treinamento do modelo")
-
-    pred_test = []
-    pred_train = []
-
-    for idx, col in enumerate(new_components.columns):
-
-        logger.info(f"\nProcessando componente {idx + 1}")
-
-        # Entrada: HHT ou componente original
-        features = np.asarray(
-            input_components[idx],
-            dtype=np.float32
-        )
-
-        # Alvo: sempre a componente original
-        target = new_components[col].to_numpy(
-            dtype=np.float32
-        )
-
-        # Verifica alinhamento temporal
-        if features.shape[0] != len(target):
-            raise ValueError(
-                f"Erro de dimensão na componente {idx + 1}: "
-                f"features={features.shape}, target={target.shape}"
-            )
-
-        # --------------------------------------------------------
-        # Separação treino/teste
-        # --------------------------------------------------------
-
-        train_size = int(len(target) * data_partition)
-
-        X_train_raw = features[:train_size]
-        X_test_raw = features[train_size:]
-
-        y_train_raw = target[:train_size]
-        y_test_raw = target[train_size:]
-
-        # --------------------------------------------------------
-        # Criação das janelas temporais
-        # --------------------------------------------------------
-
-        trainX, trainY = create_dataset_xy(
-            X_train_raw,
-            y_train_raw,
-            look_back
-        )
-
-        testX, testY = create_dataset_xy(
-            X_test_raw,
-            y_test_raw,
-            look_back
-        )
-
-        trainX = np.asarray(trainX, dtype=np.float32)
-        testX = np.asarray(testX, dtype=np.float32)
-
-        trainY = np.asarray(trainY, dtype=np.float32).reshape(-1, 1)
-        testY = np.asarray(testY, dtype=np.float32).reshape(-1, 1)
-
-        # --------------------------------------------------------
-        # Normalização
-        # --------------------------------------------------------
-
-        sc_X = StandardScaler()
-        sc_y = StandardScaler()
-
-        n_features = trainX.shape[2]
-
-        X = sc_X.fit_transform(
-            trainX.reshape(-1, n_features)
-        ).reshape(trainX.shape)
-
-        X1 = sc_X.transform(
-            testX.reshape(-1, n_features)
-        ).reshape(testX.shape)
-
-        y = sc_y.fit_transform(trainY)
-        y1 = sc_y.transform(testY)
-
-        # Formato: (amostras, look_back, número de features)
-        trainX = np.ascontiguousarray(X, dtype=np.float32)
-        testX = np.ascontiguousarray(X1, dtype=np.float32)
-
-        y = np.ascontiguousarray(y.reshape(-1, 1), dtype=np.float32)
-        y1 = np.ascontiguousarray(y1.reshape(-1, 1), dtype=np.float32)
-
+    # ===============================
         logger.info(
             f"trainX: {trainX.shape} | "
             f"testX: {testX.shape} | "
@@ -1447,6 +1459,43 @@ def proposed_method(
 
         np.random.seed(1234)
         tf.random.set_seed(1234)
+
+        if cnn:
+
+        inputs = tf.keras.Input(
+            shape=(trainX.shape[1], trainX.shape[2])
+        )
+
+        x = Conv1D(
+            filters=64,
+            kernel_size=3,
+            padding='same',
+            activation='relu'
+        )(inputs)
+
+        x = BatchNormalization()(x)
+
+        x = Conv1D(
+            filters=32,
+            kernel_size=3,
+            padding='same',
+            activation='relu'
+        )(x)
+
+        x = BatchNormalization()(x)
+
+        x = GlobalAveragePooling1D()(x)
+
+        x = Dense(32, activation='relu')(x)
+
+        x = Dropout(0.2)(x)
+
+        outputs = Dense(1)(x)
+
+        model = tf.keras.Model(
+            inputs=inputs,
+            outputs=outputs
+        )
 
         if transformer:
             inputs = tf.keras.Input(

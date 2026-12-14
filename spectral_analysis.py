@@ -136,7 +136,7 @@ if not np.all(np.isfinite(real)):
 # ARMAZENAMENTO DOS RESULTADOS
 # ==========================================================
 
-resultados_erros = []
+resultados_residuos = []
 
 
 # ==========================================================
@@ -246,37 +246,37 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
     diferenca = np.abs(amp_real - amp_prev)
 
     # ------------------------------------------------------
-    # ERRO ESPECTRAL RELATIVO (%)
+    # RESIDUO ESPECTRAL RELATIVO (%)
     # ------------------------------------------------------
 
     denominador = np.sum(amp_real)
 
     if denominador > 0:
 
-        erro_relativo = (
+        residuo_relativo = (
             np.sum(diferenca) / denominador
         ) * 100
 
     else:
 
-        erro_relativo = np.nan
+        residuo_relativo = np.nan
 
-    resultados_erros.append(
-        (modelo.upper(), erro_relativo)
+    resultados_residuos.append(
+        (modelo.upper(), residuo_relativo)
     )
 
     print(f"Amostras: {n}")
 
-    if np.isfinite(erro_relativo):
+    if np.isfinite(residuo_relativo):
 
         print(
-            f"Erro espectral relativo: {erro_relativo:.4f}%"
+            f"Residuo espectral relativo: {residuo_relativo:.4f}%"
         )
 
     else:
 
         print(
-            "Erro espectral relativo: indefinido "
+            "Residuo espectral relativo: indefinido "
             "(espectro real nulo)"
         )
 
@@ -356,13 +356,13 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
     )
 
     # ------------------------------------------------------
-    # ERRO ESPECRAL
+    # RESIDUO ESPECRAL
     # ------------------------------------------------------
 
-    if np.isfinite(erro_relativo):
+    if np.isfinite(residuo_relativo):
 
         axes[1].set_title(
-            f"Erro espectral relativo: {erro_relativo:.4f}%",
+            f"Residuo espectral relativo: {residuo_relativo:.4f}%",
             fontsize=19,
             pad=10
         )
@@ -433,11 +433,10 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
         residuos, FS
     )
 
-    # Escala de cores comum às três representações
+    # Escala de cores comum às séries real e prevista
     amplitudes_combinadas = np.concatenate([
         amp_hht_real,
-        amp_hht_prev,
-        amp_hht_res
+        amp_hht_prev
     ])
 
     vmax = np.percentile(amplitudes_combinadas, 99)
@@ -448,13 +447,13 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
     normalizacao = Normalize(vmin=0, vmax=vmax)
 
     # ------------------------------------------------------
-    # GRÁFICO HHT
+    # HHT ORIGINAL: SOMENTE SÉRIE REAL E SÉRIE PREVISTA
     # ------------------------------------------------------
 
     fig, axes = plt.subplots(
-        3,
+        2,
         1,
-        figsize=(14, 12),
+        figsize=(14, 9),
         sharex=True
     )
 
@@ -473,12 +472,7 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
         fontsize=20,
         pad=12
     )
-
-    axes[0].set_ylabel(
-        "Frequência (Hz)",
-        fontsize=18
-    )
-
+    axes[0].set_ylabel("Frequência (Hz)", fontsize=18)
     axes[0].grid(True, alpha=0.3)
 
     axes[1].scatter(
@@ -496,115 +490,113 @@ for modelo, arquivo_previsto_nome in sorted(MODELOS.items()):
         fontsize=20,
         pad=12
     )
-
-    axes[1].set_xlabel(
-        "Tempo (s)",
-        fontsize=18
-    )
-
-    axes[1].set_ylabel(
-        "Frequência (Hz)",
-        fontsize=18
-    )
-
+    axes[1].set_xlabel("Tempo (s)", fontsize=18)
+    axes[1].set_ylabel("Frequência (Hz)", fontsize=18)
     axes[1].grid(True, alpha=0.3)
-
-    # ------------------------------------------------------
-    # HHT DOS RESÍDUOS
-    # ------------------------------------------------------
-
-    grafico_res = axes[2].scatter(
-        tempo_res,
-        freq_hht_res,
-        c=amp_hht_res,
-        cmap="viridis",
-        norm=normalizacao,
-        s=8,
-        alpha=0.8
-    )
-
-    axes[2].set_title(
-        f"HHT - Resíduos (Real - Previsto) ({modelo.upper()})",
-        fontsize=20,
-        pad=12
-    )
-
-    axes[2].set_xlabel(
-        "Tempo (s)",
-        fontsize=18
-    )
-
-    axes[2].set_ylabel(
-        "Frequência (Hz)",
-        fontsize=18
-    )
-
-    axes[2].grid(True, alpha=0.3)
 
     fig.subplots_adjust(
         left=0.10,
         right=0.88,
         bottom=0.08,
         top=0.94,
-        hspace=0.45
+        hspace=0.40
     )
 
-    # Eixo exclusivo para a barra de cores, à direita
     cax = fig.add_axes([0.90, 0.15, 0.025, 0.70])
-
     fig.colorbar(
         grafico_real,
         cax=cax,
         label="Amplitude instantânea"
     )
 
-    # ------------------------------------------------------
-    # SALVAR HHT EM PDF
-    # ------------------------------------------------------
-
     arquivo_hht = os.path.join(
         PASTA_SAIDA,
         f"hht_{modelo}.pdf"
     )
 
-    plt.savefig(
+    fig.savefig(
         arquivo_hht,
         format="pdf",
         bbox_inches="tight"
     )
-
     plt.close(fig)
+
+    # ------------------------------------------------------
+    # HHT DO RESIDUO: FIGURA INDEPENDENTE
+    # ------------------------------------------------------
+
+    fig_residuo, ax_residuo = plt.subplots(
+        1,
+        1,
+        figsize=(14, 5)
+    )
+
+    grafico_residuo = ax_residuo.scatter(
+        tempo_res,
+        freq_hht_res,
+        c=amp_hht_res,
+        cmap="viridis",
+        s=8,
+        alpha=0.8
+    )
+
+    ax_residuo.set_title(
+        f"HHT - Resíduo de Previsão (Real - Previsto) ({modelo.upper()})",
+        fontsize=20,
+        pad=12
+    )
+    ax_residuo.set_xlabel("Tempo (s)", fontsize=18)
+    ax_residuo.set_ylabel("Frequência (Hz)", fontsize=18)
+    ax_residuo.grid(True, alpha=0.3)
+
+    fig_residuo.colorbar(
+        grafico_residuo,
+        ax=ax_residuo,
+        label="Amplitude instantânea"
+    )
+
+    fig_residuo.tight_layout()
+
+    arquivo_hht_residuo = os.path.join(
+        PASTA_SAIDA,
+        f"hht_residual_{modelo}.pdf"
+    )
+
+    fig_residuo.savefig(
+        arquivo_hht_residuo,
+        format="pdf",
+        bbox_inches="tight"
+    )
+    plt.close(fig_residuo)
 
     print(f"FFT salva em: {arquivo_pdf}")
-
-    print(f"HHT (real, previsto e resíduos) salva em: {arquivo_hht}")
-
-    plt.close(fig)
+    print(f"HHT original (real e previsto) salva em: {arquivo_hht}")
+    print(f"HHT do residuo salva em: {arquivo_hht_residuo}")
 
 
 # ==========================================================
-# RESUMO FINAL DO ERRO ESPECTRAL
+# RESUMO FINAL DO RESIDUO ESPECTRAL
 # ==========================================================
 
 print("\n" + "=" * 65)
-print("RELATÓRIO DE ERRO ESPECTRAL")
+print("RELATÓRIO DE RESIDUO ESPECTRAL")
 print("=" * 65)
 
-if resultados_erros:
+if resultados_residuos:
 
-    for modelo, erro in resultados_erros:
+    for modelo, residuo in resultados_residuos:
 
-        if np.isfinite(erro):
+        if np.isfinite(residuo):
 
             print(
-                f"{modelo}: erro espectral relativo = "
-                f"{erro:.6f}%"
+                f"{modelo}: residuo espectral relativo = "
+                f"{residuo:.6f}%"
             )
 
         else:
 
             print(
-                f"{modelo}: erro indefinido "
+                f"{modelo}: residuo indefinido "
                 "(espectro real sem amplitude total)."
             )
 
@@ -612,16 +604,16 @@ if resultados_erros:
     # COMPARAÇÃO ENTRE OS MODELOS
     # ------------------------------------------------------
 
-    erros_validos = [
-        (modelo, erro)
-        for modelo, erro in resultados_erros
-        if np.isfinite(erro)
+    residuos_validos = [
+        (modelo, residuo)
+        for modelo, residuo in resultados_residuos
+        if np.isfinite(residuo)
     ]
 
-    if erros_validos:
+    if residuos_validos:
 
         ordenados = sorted(
-            erros_validos,
+            residuos_validos,
             key=lambda x: x[1]
         )
 
@@ -630,7 +622,7 @@ if resultados_erros:
         melhor = ordenados[0]
 
         print(
-            f"Menor erro: {melhor[0]} "
+            f"Menor residuo: {melhor[0]} "
             f"({melhor[1]:.6f}%)"
         )
 
@@ -639,7 +631,7 @@ if resultados_erros:
             segundo = ordenados[1]
 
             print(
-                f"Segundo menor erro: {segundo[0]} "
+                f"Segundo menor residuo: {segundo[0]} "
                 f"({segundo[1]:.6f}%)"
             )
 
@@ -653,5 +645,5 @@ else:
 # ==========================================================
 
 print("\n" + "=" * 65)
-print(f"Modelos processados: {len(resultados_erros)}")
+print(f"Modelos processados: {len(resultados_residuos)}")
 print("Processamento concluído.")

@@ -103,14 +103,14 @@ print(f"Models loaded: {len(predictions)}")
 # 3. Calculate residuals
 # ============================================================
 
-errors = {}
+residuals = {}
 
 for model_name, y_pred in predictions.items():
 
-    errors[model_name] = y_test - y_pred
+    residuals[model_name] = y_test - y_pred
 
 # Assign unique colors to all models
-n_models = len(errors)
+n_models = len(residuals)
 
 palette = (
     list(plt.get_cmap('tab10').colors) +
@@ -119,19 +119,19 @@ palette = (
 
 MODEL_COLORS = {
     name: palette[i % len(palette)]
-    for i, name in enumerate(errors.keys())
+    for i, name in enumerate(residuals.keys())
 }
 
 # ============================================================
-# 4. Individual error plots
+# 4. Individual residual plots
 # ============================================================
 
-for model_name, error in errors.items():
+for model_name, residual in residuals.items():
 
     fig, ax = plt.subplots(figsize=(14, 6))
 
     ax.plot(
-        error,
+        residual,
         linewidth=1.3,
         color=MODEL_COLORS.get(model_name)
     )
@@ -143,9 +143,9 @@ for model_name, error in errors.items():
         linewidth=1.5
     )
 
-    ax.set_title(f'Forecast Error - {model_name}')
+    ax.set_title(f'Forecast residual - {model_name}')
     ax.set_xlabel('Samples')
-    ax.set_ylabel('Error (Power)')
+    ax.set_ylabel('residual (Power)')
 
     ax.grid(True, alpha=0.3)
 
@@ -153,7 +153,7 @@ for model_name, error in errors.items():
 
     output_file = os.path.join(
         OUTPUT_DIR,
-        f'{original_names[model_name]}_error.pdf'
+        f'{original_names[model_name]}_residual.pdf'
     )
 
     plt.savefig(output_file, bbox_inches='tight')
@@ -162,15 +162,15 @@ for model_name, error in errors.items():
     print(f"Saved: {output_file}")
 
 # ============================================================
-# 5. Comparative error plot
+# 5. Comparative residual plot
 # ============================================================
 
 fig, ax = plt.subplots(figsize=(16, 8))
 
-for model_name, error in errors.items():
+for model_name, residual in residuals.items():
 
     ax.plot(
-        error,
+        residual,
         linewidth=1.2,
         label=model_name,
         color=MODEL_COLORS.get(model_name)
@@ -183,9 +183,9 @@ ax.axhline(
     linewidth=1.5
 )
 
-ax.set_title('Forecast Error Comparison')
+ax.set_title('Forecast residual Comparison')
 ax.set_xlabel('Samples')
-ax.set_ylabel('Error (Power)')
+ax.set_ylabel('residual (Power)')
 
 ax.legend()
 ax.grid(True, alpha=0.3)
@@ -194,7 +194,7 @@ plt.tight_layout()
 
 output_file = os.path.join(
     OUTPUT_DIR,
-    'all_models_errors.pdf'
+    'all_models_residuals.pdf'
 )
 
 plt.savefig(output_file, bbox_inches='tight')
@@ -203,15 +203,15 @@ plt.close()
 print(f"Saved: {output_file}")
 
 # ============================================================
-# 6. Error distribution
+# 6. residual distribution
 # ============================================================
 
 fig, ax = plt.subplots(figsize=(14, 7))
 
-for model_name, error in errors.items():
+for model_name, residual in residuals.items():
 
     ax.hist(
-        error,
+        residual,
         bins=50,
         density=True,
         histtype='step',
@@ -227,8 +227,8 @@ ax.axvline(
     linewidth=1.5
 )
 
-ax.set_title('Forecast Error Distribution')
-ax.set_xlabel('Error (Power)')
+ax.set_title('Forecast residual Distribution')
+ax.set_xlabel('residual (Power)')
 ax.set_ylabel('Probability Density')
 
 ax.legend()
@@ -238,7 +238,7 @@ plt.tight_layout()
 
 output_file = os.path.join(
     OUTPUT_DIR,
-    'all_models_error_distribution.pdf'
+    'all_models_residuals_distribution.pdf'
 )
 
 plt.savefig(output_file, bbox_inches='tight')
@@ -246,4 +246,4 @@ plt.close()
 
 print(f"Saved: {output_file}")
 
-print("\nError analysis completed.")
+print("\nresidual analysis completed.")
