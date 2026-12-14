@@ -388,28 +388,17 @@ def ann_model(datasets, look_back, data_partition=0.7, cap=None, flag=''):
         X_test.reshape(X_test.shape[0], -1)
     )
 
-    y_train = sc_y.fit_transform(y_train).reshape(-1, 1, 1)
-
-    # ==========================================================
-    # FORMATO DA ENTRADA DA ANN
-    # ==========================================================
-    X_train = X_train.reshape(
-        X_train.shape[0], 1, X_train.shape[1]
-    )
-
-    X_test = X_test.reshape(
-        X_test.shape[0], 1, X_test.shape[1]
-    )
+    y_train = sc_y.fit_transform(y_train)
 
     # ==========================================================
     # MODELO ANN
     # ==========================================================
     model = Sequential()
 
-    model.add(Dense(
-        128,
-        input_shape=(X_train.shape[1], X_train.shape[2])
-    ))
+    model.add(Dense(128, activation='relu',
+                    input_shape=(X_train.shape[1],)))
+
+    model.add(Dense(64, activation='relu'))
 
     model.add(Dense(1))
 
@@ -544,7 +533,7 @@ def rf_model(new_data,i,look_back,data_partition,cap):
 
 
 ##LSTM
-def lstm_model(new_data,i,look_back,data_partition,cap):
+def lstm_model(datasets, look_back, data_partition=0.7, cap=None, flag=''):
 
     # ==========================================================
     # PREPARAÇÃO DOS DADOS
@@ -582,25 +571,22 @@ def lstm_model(new_data,i,look_back,data_partition,cap):
         X_test.reshape(X_test.shape[0], -1)
     )
 
-    y_train = sc_y.fit_transform(y_train).reshape(-1, 1, 1)
+    
+    X_train = X_train.reshape(X_train.shape[0], look_back, 1)
+    X_test = X_test.reshape(X_test.shape[0], look_back, 1)
 
-    # ==========================================================
-    # FORMATO DA ENTRADA DA ANN
-    # ==========================================================
-    X_train = X_train.reshape(
-        X_train.shape[0], 1, X_train.shape[1]
+    y_train = sc_y.fit_transform(
+        np.asarray(trainY).reshape(-1, 1)
     )
 
-    X_test = X_test.reshape(
-        X_test.shape[0], 1, X_test.shape[1]
-    )
-
+    
     model = Sequential()
     model.add(LSTM(units = neuron,input_shape=(X_train.shape[1], X_train.shape[2])))
     model.add(Dense(1))
     model.compile(loss='mse',optimizer=optimizer)
 
-    model.fit(X_train, y, epochs = epochs, batch_size=batch_size,verbose=0)
+    model.fit(X_train, y_train, epochs=epochs,
+          batch_size=batch_size, verbose=0)
     
     # make predictions
     y_pred_scaled = model.predict(

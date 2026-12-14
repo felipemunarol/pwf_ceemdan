@@ -74,7 +74,7 @@ datasets = data1['P_avg'].values.reshape(-1, 1)
 
 log_model_start('lstm_model')
 # res = lstm_model(datasets,dates,look_back,data_partition,cap)
-res = lstm_model(method=svr_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='lstm')
+res = run_cv(method=svr_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='lstm')
 
 # log_model_start('emd_lstm')
 # res = emd_lstm(new_data,i,look_back,data_partition,cap)
@@ -119,10 +119,10 @@ res = lstm_model(method=svr_model, datasets=datasets, dates=dates, look_back=loo
 # res = run_cv(proposed_method, datasets, dates=dates,
 #              look_back=look_back,cap=cap, lstm=False, transformer=True, flag='transformer')
 
-log_model_start('proposed_method_with_hilbert_emd')
+# log_model_start('proposed_method_with_hilbert_emd')
 # proposed_method(datasets, look_back, data_partition, cap, hilbert=True)
-res = run_cv(proposed_method, datasets, dates=dates, 
-             look_back=look_back, cap=cap, hilbert=True, ceemdan=False, flag='hilbert_emd')
+# res = run_cv(proposed_method, datasets, dates=dates, 
+#              look_back=look_back, cap=cap, hilbert=True, ceemdan=False, flag='hilbert_emd')
 
 # log_model_start('proposed_method_with_hilbert_ceemdan)
 # proposed_method(datasets, look_back, data_partition, cap, hilbert=True)
