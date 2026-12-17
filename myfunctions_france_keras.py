@@ -1247,8 +1247,13 @@ def proposed_method(
         bigru=False, transformer=False, cnn=False, hilbert=False,
         ceemdan=True, ewt=True,
         flag='', save=True,
+
+        # Optuna
         use_optuna=False,
+        load_optuna=True,
         optuna_trials=30,
+        optuna_id='default',
+        optuna_params_dir='optuna_params',
     ):
 
     pred_train = []
@@ -1522,10 +1527,71 @@ def proposed_method(
         # Normalização
         # --------------------------------------------------------
 
-        sc_X = StandardScaler()
-        sc_y = StandardScaler()
+                # --------------------------------------------------------
+        # Normalização e preparação da validação temporal
+        # --------------------------------------------------------
+
+        # Reserva os últimos 20% para validação
+        val_size = max(1, int(len(trainX) * 0.20))
+
+        split_idx = len(trainX) - val_size
+
+        if split_idx < 1:
+            raise ValueError(
+                "Quantidade insuficiente de amostras para validação."
+            )
+
+        # Dados para otimização
+        X_opt_train_raw = trainX[:split_idx]
+        X_opt_val_raw = trainX[split_idx:]
+
+        y_opt_train_raw = trainY[:split_idx]
+        y_opt_val_raw = trainY[split_idx:]
+
+        # Scalers exclusivos da otimização
+        sc_X_opt = StandardScaler()
+        sc_y_opt = StandardScaler()
 
         n_features = trainX.shape[2]
+
+        X_opt_train = sc_X_opt.fit_transform(
+            X_opt_train_raw.reshape(-1, n_features)
+        ).reshape(X_opt_train_raw.shape)
+
+        X_opt_val = sc_X_opt.transform(
+            X_opt_val_raw.reshape(-1, n_features)
+        ).reshape(X_opt_val_raw.shape)
+
+        y_opt_train = sc_y_opt.fit_transform(
+            y_opt_train_raw
+        )
+
+        y_opt_val = sc_y_opt.transform(
+            y_opt_val_raw
+        )
+
+        X_opt_train = np.ascontiguousarray(
+            X_opt_train, dtype=np.float32
+        )
+
+        X_opt_val = np.ascontiguousarray(
+            X_opt_val, dtype=np.float32
+        )
+
+        y_opt_train = np.ascontiguousarray(
+            y_opt_train, dtype=np.float32
+        )
+
+        y_opt_val = np.ascontiguousarray(
+            y_opt_val, dtype=np.float32
+        )
+
+        # --------------------------------------------------------
+        # Scalers definitivos
+        # --------------------------------------------------------
+
+        sc_X = StandardScaler()
+        sc_y = StandardScaler()
 
         X = sc_X.fit_transform(
             trainX.reshape(-1, n_features)
@@ -1538,14 +1604,24 @@ def proposed_method(
         y = sc_y.fit_transform(trainY)
         y1 = sc_y.transform(testY)
 
-        trainX = np.ascontiguousarray(X, dtype=np.float32)
-        testX = np.ascontiguousarray(X1, dtype=np.float32)
+        trainX = np.ascontiguousarray(
+            X, dtype=np.float32
+        )
 
-        y = np.ascontiguousarray(y, dtype=np.float32)
-        y1 = np.ascontiguousarray(y1, dtype=np.float32)
+        testX = np.ascontiguousarray(
+            X1, dtype=np.float32
+        )
+
+        y = np.ascontiguousarray(
+            y, dtype=np.float32
+        )
+
+        y1 = np.ascontiguousarray(
+            y1, dtype=np.float32
+        )
 
         # --------------------------------------------------------
-        # Construção do modelo
+        # Construção e otimização do modelo
         # --------------------------------------------------------
 
         K.clear_session()
@@ -1554,142 +1630,468 @@ def proposed_method(
         np.random.seed(1234)
         tf.random.set_seed(1234)
 
+        # --------------------------------------------------------
+        # Preparação específica da CNN2D
+        # --------------------------------------------------------
+
         if cnn:
 
-            # CNN2D: entrada HHT
             trainX = trainX[..., np.newaxis]
             testX = testX[..., np.newaxis]
 
-            inputs = tf.keras.Input(shape=trainX.shape[1:])
+            X_opt_train = X_opt_train[..., np.newaxis]
+            X_opt_val = X_opt_val[..., np.newaxis]
 
-            x = Conv2D(
-                filters=32,
-                kernel_size=(3, 3),
-                padding='same',
-                activation='relu'
-            )(inputs)
+        # --------------------------------------------------------
+        # Identificação da arquitetura
+        # --------------------------------------------------------
 
-            x = BatchNormalization()(x)
-
-            x = Conv2D(
-                filters=64,
-                kernel_size=(3, 3),
-                padding='same',
-                activation='relu'
-            )(x)
-
-            x = BatchNormalization()(x)
-
-            x = GlobalAveragePooling2D()(x)
-
-            x = Dense(32, activation='relu')(x)
-
-            if drop_extend:
-                x = Dropout(0.2)(x)
-
-            outputs = Dense(1)(x)
-
-            model = tf.keras.Model(inputs, outputs)
-
+        if cnn:
+            architecture = 'CNN'
         elif transformer:
-
-            inputs = tf.keras.Input(
-                shape=(trainX.shape[1], trainX.shape[2])
+            architecture = 'Transformer'
+        elif gru:
+            architecture = 'GRU'
+        elif lstm:
+            architecture = 'LSTM'
+        elif bilstm:
+            architecture = 'BiLSTM'
+        elif bigru:
+            architecture = 'BiGRU'
+        else:
+            raise ValueError(
+                "Nenhuma arquitetura de previsão foi selecionada."
             )
 
-            x = tf.keras.layers.Dense(32)(inputs)
-            x = PositionalEncoding(32)(x)
+        # --------------------------------------------------------
+        # Diretório e arquivo dos hiperparâmetros
+        # --------------------------------------------------------
 
-            attn = MultiHeadAttention(
-                embed_dim=32,
-                num_heads=4
-            )(x)
+        os.makedirs(
+            optuna_params_dir,
+            exist_ok=True
+        )
 
-            attn = Dropout(0.1)(attn)
-            x = tf.keras.layers.Add()([x, attn])
-            x = tf.keras.layers.LayerNormalization()(x)
+        safe_flag = re.sub(
+            r'[^a-zA-Z0-9_-]',
+            '_',
+            str(flag)
+        )
 
-            ff = Dense(64, activation="relu")(x)
-            ff = Dense(32)(ff)
-            ff = Dropout(0.2)(ff)
+        safe_id = re.sub(
+            r'[^a-zA-Z0-9_-]',
+            '_',
+            str(optuna_id)
+        )
 
-            x = tf.keras.layers.Add()([x, ff])
-            x = tf.keras.layers.LayerNormalization()(x)
-
-            x = tf.keras.layers.Lambda(
-                lambda t: t[:, -1, :]
-            )(x)
-
-            if drop_extend:
-                x = Dense(64, activation='relu')(x)
-                x = Dropout(0.2)(x)
-
-            outputs = Dense(1)(x)
-
-            model = tf.keras.Model(inputs, outputs)
-
-        else:
-
-            model = Sequential()
-
-            if gru:
-                model.add(GRU(
-                    units=neuron,
-                    input_shape=(trainX.shape[1], trainX.shape[2])
-                ))
-
-            elif lstm:
-                model.add(LSTM(
-                    units=neuron,
-                    input_shape=(trainX.shape[1], trainX.shape[2])
-                ))
-
-            elif bilstm:
-                model.add(Bidirectional(
-                    LSTM(units=neuron),
-                    input_shape=(trainX.shape[1], trainX.shape[2])
-                ))
-
-            elif bigru:
-                model.add(Bidirectional(
-                    GRU(units=neuron),
-                    input_shape=(trainX.shape[1], trainX.shape[2])
-                ))
-
-            else:
-                raise ValueError(
-                    "Nenhuma arquitetura de previsão foi selecionada."
-                )
-
-            if drop_extend:
-                model.add(Dense(64, activation='relu'))
-                model.add(Dropout(0.2))
-
-            model.add(Dense(1))
-
-
-        model.compile(
-            loss="mse",
-            optimizer=optimizer,
+        params_file = os.path.join(
+            optuna_params_dir,
+            f'{architecture}_{safe_flag}_{safe_id}_'
+            f'component_{idx + 1}.json'
         )
 
         # --------------------------------------------------------
-        # Treinamento
+        # Função de construção da rede
         # --------------------------------------------------------
+
+        def build_model(params, optimized=False):
+
+            units = params['units']
+            dropout_rate = params['dropout']
+
+            if optimized:
+
+                model_optimizer = tf.keras.optimizers.Adam(
+                    learning_rate=params['learning_rate']
+                )
+
+            else:
+
+                # Mantém o otimizador original do experimento
+                model_optimizer = optimizer
+
+            if cnn:
+
+                inputs = tf.keras.Input(
+                    shape=trainX.shape[1:]
+                )
+
+                x = Conv2D(
+                    filters=32,
+                    kernel_size=(3, 3),
+                    padding='same',
+                    activation='relu'
+                )(inputs)
+
+                x = BatchNormalization()(x)
+
+                x = Conv2D(
+                    filters=64,
+                    kernel_size=(3, 3),
+                    padding='same',
+                    activation='relu'
+                )(x)
+
+                x = BatchNormalization()(x)
+
+                x = GlobalAveragePooling2D()(x)
+
+                x = Dense(
+                    units,
+                    activation='relu'
+                )(x)
+
+                if drop_extend:
+                    x = Dropout(dropout_rate)(x)
+
+                outputs = Dense(1)(x)
+
+                model = tf.keras.Model(
+                    inputs,
+                    outputs
+                )
+
+            elif transformer:
+
+                inputs = tf.keras.Input(
+                    shape=(trainX.shape[1], trainX.shape[2])
+                )
+
+                x = tf.keras.layers.Dense(32)(inputs)
+
+                x = PositionalEncoding(32)(x)
+
+                attn = MultiHeadAttention(
+                    embed_dim=32,
+                    num_heads=4
+                )(x)
+
+                attn = Dropout(dropout_rate)(attn)
+
+                x = tf.keras.layers.Add()([x, attn])
+
+                x = tf.keras.layers.LayerNormalization()(x)
+
+                ff = Dense(64, activation="relu")(x)
+
+                ff = Dense(32)(ff)
+
+                ff = Dropout(dropout_rate)(ff)
+
+                x = tf.keras.layers.Add()([x, ff])
+
+                x = tf.keras.layers.LayerNormalization()(x)
+
+                x = tf.keras.layers.Lambda(
+                    lambda t: t[:, -1, :]
+                )(x)
+
+                if drop_extend:
+
+                    x = Dense(
+                        units,
+                        activation='relu'
+                    )(x)
+
+                    x = Dropout(dropout_rate)(x)
+
+                outputs = Dense(1)(x)
+
+                model = tf.keras.Model(
+                    inputs,
+                    outputs
+                )
+
+            else:
+
+                model = Sequential()
+
+                if gru:
+
+                    model.add(GRU(
+                        units=units,
+                        input_shape=(
+                            trainX.shape[1],
+                            trainX.shape[2]
+                        )
+                    ))
+
+                elif lstm:
+
+                    model.add(LSTM(
+                        units=units,
+                        input_shape=(
+                            trainX.shape[1],
+                            trainX.shape[2]
+                        )
+                    ))
+
+                elif bilstm:
+
+                    model.add(Bidirectional(
+                        LSTM(units=units),
+                        input_shape=(
+                            trainX.shape[1],
+                            trainX.shape[2]
+                        )
+                    ))
+
+                elif bigru:
+
+                    model.add(Bidirectional(
+                        GRU(units=units),
+                        input_shape=(
+                            trainX.shape[1],
+                            trainX.shape[2]
+                        )
+                    ))
+
+                if drop_extend:
+
+                    model.add(
+                        Dense(64, activation='relu')
+                    )
+
+                    model.add(
+                        Dropout(dropout_rate)
+                    )
+
+                model.add(Dense(1))
+
+            model.compile(
+                loss='mse',
+                optimizer=model_optimizer
+            )
+
+            return model
+
+        # --------------------------------------------------------
+        # Parâmetros manuais
+        # --------------------------------------------------------
+
+        manual_params = {
+            'units': neuron,
+            'dropout': 0.2,
+            'learning_rate': 0.001,
+            'batch_size': batch_size
+        }
+
+        # --------------------------------------------------------
+        # MODO 1: EXECUTAR OPTUNA
+        # --------------------------------------------------------
+
+        if use_optuna:
+
+            import optuna
+
+            logger.info(
+                "Executando Optuna - %s - Componente %d",
+                architecture,
+                idx + 1
+            )
+
+            def objective(trial):
+
+                params = {
+
+                    'units': trial.suggest_int(
+                        'units',
+                        16,
+                        128,
+                        step=16
+                    ),
+
+                    'learning_rate': trial.suggest_float(
+                        'learning_rate',
+                        1e-4,
+                        1e-2,
+                        log=True
+                    ),
+
+                    'batch_size': trial.suggest_categorical(
+                        'batch_size',
+                        [16, 32, 64, 128]
+                    )
+                }
+
+                if drop_extend or cnn or transformer:
+
+                    params['dropout'] = trial.suggest_float(
+                        'dropout',
+                        0.0,
+                        0.4,
+                        step=0.1
+                    )
+
+                else:
+
+                    params['dropout'] = 0.0
+
+                model = build_model(
+                    params,
+                    optimized=True
+                )
+
+                early_stop = EarlyStopping(
+                    monitor='val_loss',
+                    patience=5,
+                    restore_best_weights=True
+                )
+
+                history = model.fit(
+                    X_opt_train,
+                    y_opt_train,
+                    validation_data=(
+                        X_opt_val,
+                        y_opt_val
+                    ),
+                    epochs=epochs,
+                    batch_size=params['batch_size'],
+                    shuffle=False,
+                    callbacks=[early_stop],
+                    verbose=0
+                )
+
+                best_loss = float(
+                    np.min(history.history['val_loss'])
+                )
+
+                del model
+
+                K.clear_session()
+                gc.collect()
+
+                return best_loss
+
+            study = optuna.create_study(
+                direction='minimize',
+                sampler=optuna.samplers.TPESampler(
+                    seed=1234
+                )
+            )
+
+            study.optimize(
+                objective,
+                n_trials=optuna_trials,
+                show_progress_bar=False
+            )
+
+            best_params = study.best_params
+
+            # Garante que dropout exista no arquivo
+            if 'dropout' not in best_params:
+                best_params['dropout'] = 0.0
+
+            # Salva os melhores hiperparâmetros
+            with open(
+                params_file,
+                'w',
+                encoding='utf-8'
+            ) as f:
+
+                json.dump(
+                    {
+                        'architecture': architecture,
+                        'component': int(idx + 1),
+                        'optuna_trials': int(optuna_trials),
+                        'best_value': float(study.best_value),
+                        'best_params': best_params
+                    },
+                    f,
+                    indent=4
+                )
+
+            logger.info(
+                "Hiperparâmetros salvos em: %s",
+                params_file
+            )
+
+        # --------------------------------------------------------
+        # MODO 2: CARREGAR HIPERPARÂMETROS SALVOS
+        # --------------------------------------------------------
+
+        elif load_optuna and os.path.exists(params_file):
+
+            with open(
+                params_file,
+                'r',
+                encoding='utf-8'
+            ) as f:
+
+                saved_data = json.load(f)
+
+            best_params = saved_data['best_params']
+
+            logger.info(
+                "Hiperparâmetros carregados: %s",
+                params_file
+            )
+
+        # --------------------------------------------------------
+        # MODO 3: UTILIZAR PARÂMETROS MANUAIS
+        # --------------------------------------------------------
+
+        else:
+
+            best_params = manual_params.copy()
+
+            logger.info(
+                "Utilizando hiperparâmetros manuais: %s",
+                best_params
+            )
+
+        logger.info(
+            "Hiperparâmetros finais - Componente %d: %s",
+            idx + 1,
+            best_params
+        )
+
+        # --------------------------------------------------------
+        # Treinamento definitivo
+        # --------------------------------------------------------
+
+        K.clear_session()
+        gc.collect()
+
+        np.random.seed(1234)
+        tf.random.set_seed(1234)
+
+        # Se os parâmetros vieram do Optuna, utiliza Adam
+        optimized = (
+            use_optuna or
+            (
+                load_optuna and
+                os.path.exists(params_file)
+            )
+        )
+
+        model = build_model(
+            best_params,
+            optimized=optimized
+        )
 
         model.fit(
             trainX,
             y,
             epochs=epochs,
-            batch_size=batch_size,
+            batch_size=best_params['batch_size'],
+            shuffle=False,
             verbose=0
         )
 
         # --------------------------------------------------------
         # Previsões
         # --------------------------------------------------------
-        y_pred_train = model.predict(trainX, verbose=0)
-        y_pred_test = model.predict(testX, verbose=0)
+
+        y_pred_train = model.predict(
+            trainX,
+            verbose=0
+        )
+
+        y_pred_test = model.predict(
+            testX,
+            verbose=0
+        )
 
         # Retorna à escala original
         y_pred_train1 = sc_y.inverse_transform(
@@ -1708,7 +2110,7 @@ def proposed_method(
 
         K.clear_session()
         gc.collect()
-
+    
     # ============================================================
     # 5. RECONSTRUÇÃO DO SINAL
     # ============================================================
