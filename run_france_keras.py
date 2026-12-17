@@ -52,7 +52,10 @@ new_data=new_data[new_data.Year == 2017]
 cap=max(new_data['P_avg'])
 
 month=[1] # enter month value, i.e January = 1
-look_back=6
+# O lookback default do artigo (verifica) é igual a 6. Este valor foi utilizado
+# nos testes iniciais.
+# look_back=6
+look_back=20
 data_partition=0.8
 
 x = month
@@ -65,9 +68,9 @@ datasets = data1['P_avg'].values.reshape(-1, 1)
 # res = svr_model(datasets,dates,look_back,data_partition,cap)
 # res = run_cv(method=svr_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='svr')
 
-# log_model_start('ann_model')
+log_model_start('ann_model')
 # res = ann_model(datasets,dates,look_back,data_partition,cap)
-# res = run_cv(method=ann_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='ann')
+res = run_cv(method=ann_model, datasets=datasets, dates=dates, look_back=look_back, cap=cap, n_splits=3, flag='ann')
 
 # log_model_start('rf_model')
 # res = rf_model(new_data,i,look_back,data_partition,cap)
@@ -109,10 +112,10 @@ datasets = data1['P_avg'].values.reshape(-1, 1)
 # res = run_cv(proposed_method, datasets, dates=dates,
 #              look_back=look_back,cap=cap, lstm=False, gru=True, flag='gru')
 
-# log_model_start('proposed_method_with_bigru')
+log_model_start('proposed_method_with_bigru')
 # # proposed_method(datasets, look_back, data_partition, cap, lstm=False, bigru=True)
-# res = run_cv(proposed_method, datasets, dates=dates,
-#              look_back=look_back,cap=cap, lstm=False, bigru=True, flag='bigru')
+res = run_cv(proposed_method, datasets, dates=dates,
+             look_back=look_back,cap=cap, lstm=False, bigru=True, flag='bigru')
 
 # log_model_start('proposed_method_with_transformer_keras')
 # proposed_method(datasets, look_back, data_partition, cap, lstm=False, transformer=True)

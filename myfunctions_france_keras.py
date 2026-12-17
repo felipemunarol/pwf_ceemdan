@@ -37,9 +37,9 @@ from keras.layers import (
     GRU,
     LSTM,
     Bidirectional,
-    Conv1D,
+    Conv2D,
     BatchNormalization,
-    GlobalAveragePooling1D
+    GlobalAveragePooling2D
 )
 from keras import backend as K
 
@@ -1147,8 +1147,6 @@ def ceemdan_lstm(new_data,i,look_back,data_partition,cap):
     logger.info("RMSE: %s", rmse)
     logger.info("MAE: %s", mae)
 
-
-=============================
     logger.info("Inicio do treinamento do modelo")
 
     pred_test = []
@@ -1247,6 +1245,9 @@ def proposed_method(
         ceemdan=True, ewt=True,
         flag='', save=True,
     ):
+
+    pred_train = []
+    pred_test = []
     # ============================================================
     # 1. DECOMPOSIÇÃO: CEEMDAN OU EMD
     # ============================================================
@@ -1443,12 +1444,100 @@ def proposed_method(
 
     # ============================================================
     # 4. PREVISÃO INDIVIDUAL DE CADA COMPONENTE
-    # ===============================
-        logger.info(
-            f"trainX: {trainX.shape} | "
-            f"testX: {testX.shape} | "
-            f"Features: {n_features}"
+    # ============================================================
+
+    if cnn and not hilbert:
+        raise ValueError(
+            "A CNN2D deve ser utilizada com hilbert=True."
         )
+
+    for idx, col in enumerate(new_components.columns):
+
+        logger.info(
+            "Processando componente %d/%d",
+            idx + 1,
+            len(new_components.columns)
+        )
+
+        # --------------------------------------------------------
+        # Entrada: HHT ou componente original
+        # --------------------------------------------------------
+
+        features = np.asarray(
+            input_components[idx],
+            dtype=np.float32
+        )
+
+        # Alvo: sempre a componente original
+        target = new_components[col].to_numpy(
+            dtype=np.float32
+        )
+
+        if features.shape[0] != len(target):
+            raise ValueError(
+                f"Erro de dimensão na componente {idx + 1}: "
+                f"features={features.shape}, target={target.shape}"
+            )
+
+        # --------------------------------------------------------
+        # Separação treino/teste
+        # --------------------------------------------------------
+
+        train_size = int(len(target) * data_partition)
+
+        X_train_raw = features[:train_size]
+        X_test_raw = features[train_size:]
+
+        y_train_raw = target[:train_size]
+        y_test_raw = target[train_size:]
+
+        # --------------------------------------------------------
+        # Criação das janelas temporais
+        # --------------------------------------------------------
+
+        trainX, trainY = create_dataset_xy(
+            X_train_raw,
+            y_train_raw,
+            look_back
+        )
+
+        testX, testY = create_dataset_xy(
+            X_test_raw,
+            y_test_raw,
+            look_back
+        )
+
+        trainX = np.asarray(trainX, dtype=np.float32)
+        testX = np.asarray(testX, dtype=np.float32)
+
+        trainY = np.asarray(trainY, dtype=np.float32).reshape(-1, 1)
+        testY = np.asarray(testY, dtype=np.float32).reshape(-1, 1)
+
+        # --------------------------------------------------------
+        # Normalização
+        # --------------------------------------------------------
+
+        sc_X = StandardScaler()
+        sc_y = StandardScaler()
+
+        n_features = trainX.shape[2]
+
+        X = sc_X.fit_transform(
+            trainX.reshape(-1, n_features)
+        ).reshape(trainX.shape)
+
+        X1 = sc_X.transform(
+            testX.reshape(-1, n_features)
+        ).reshape(testX.shape)
+
+        y = sc_y.fit_transform(trainY)
+        y1 = sc_y.transform(testY)
+
+        trainX = np.ascontiguousarray(X, dtype=np.float32)
+        testX = np.ascontiguousarray(X1, dtype=np.float32)
+
+        y = np.ascontiguousarray(y, dtype=np.float32)
+        y1 = np.ascontiguousarray(y1, dtype=np.float32)
 
         # --------------------------------------------------------
         # Construção do modelo
@@ -1462,42 +1551,43 @@ def proposed_method(
 
         if cnn:
 
-            inputs = tf.keras.Input(
-                shape=(trainX.shape[1], trainX.shape[2])
-            )
+            # CNN2D: entrada HHT
+            trainX = trainX[..., np.newaxis]
+            testX = testX[..., np.newaxis]
 
-            x = Conv1D(
-                filters=64,
-                kernel_size=3,
+            inputs = tf.keras.Input(shape=trainX.shape[1:])
+
+            x = Conv2D(
+                filters=32,
+                kernel_size=(3, 3),
                 padding='same',
                 activation='relu'
             )(inputs)
 
             x = BatchNormalization()(x)
 
-            x = Conv1D(
-                filters=32,
-                kernel_size=3,
+            x = Conv2D(
+                filters=64,
+                kernel_size=(3, 3),
                 padding='same',
                 activation='relu'
             )(x)
 
             x = BatchNormalization()(x)
 
-            x = GlobalAveragePooling1D()(x)
+            x = GlobalAveragePooling2D()(x)
 
             x = Dense(32, activation='relu')(x)
 
-            x = Dropout(0.2)(x)
+            if drop_extend:
+                x = Dropout(0.2)(x)
 
             outputs = Dense(1)(x)
 
-            model = tf.keras.Model(
-                inputs=inputs,
-                outputs=outputs
-            )
+            model = tf.keras.Model(inputs, outputs)
 
-        if transformer:
+        elif transformer:
+
             inputs = tf.keras.Input(
                 shape=(trainX.shape[1], trainX.shape[2])
             )
@@ -1521,51 +1611,55 @@ def proposed_method(
             x = tf.keras.layers.Add()([x, ff])
             x = tf.keras.layers.LayerNormalization()(x)
 
-            x = tf.keras.layers.Lambda(lambda t: t[:, -1, :])(x)
+            x = tf.keras.layers.Lambda(
+                lambda t: t[:, -1, :]
+            )(x)
+
+            if drop_extend:
+                x = Dense(64, activation='relu')(x)
+                x = Dropout(0.2)(x)
 
             outputs = Dense(1)(x)
 
-            model = tf.keras.Model(inputs=inputs, outputs=outputs)
+            model = tf.keras.Model(inputs, outputs)
 
         else:
+
             model = Sequential()
 
             if gru:
                 model.add(GRU(
                     units=neuron,
                     input_shape=(trainX.shape[1], trainX.shape[2])
-                    )
-                )
+                ))
 
             elif lstm:
                 model.add(LSTM(
-                        units=neuron,
-                        input_shape=(trainX.shape[1], trainX.shape[2])
-                    )
-                )
+                    units=neuron,
+                    input_shape=(trainX.shape[1], trainX.shape[2])
+                ))
 
             elif bilstm:
-                model.add(
-                    Bidirectional(
-                        LSTM(units=neuron),
-                        input_shape=(trainX.shape[1], trainX.shape[2])
-                    )
-                )
+                model.add(Bidirectional(
+                    LSTM(units=neuron),
+                    input_shape=(trainX.shape[1], trainX.shape[2])
+                ))
 
             elif bigru:
-                model.add(
-                    Bidirectional(
-                        GRU(units=neuron),
-                        input_shape=(trainX.shape[1], trainX.shape[2])
-                    )
+                model.add(Bidirectional(
+                    GRU(units=neuron),
+                    input_shape=(trainX.shape[1], trainX.shape[2])
+                ))
+
+            else:
+                raise ValueError(
+                    "Nenhuma arquitetura de previsão foi selecionada."
                 )
 
-            # Camadas adicionais
             if drop_extend:
                 model.add(Dense(64, activation='relu'))
                 model.add(Dropout(0.2))
-            
-            # Camada de saída
+
             model.add(Dense(1))
 
 
@@ -1589,7 +1683,6 @@ def proposed_method(
         # --------------------------------------------------------
         # Previsões
         # --------------------------------------------------------
-
         y_pred_train = model.predict(trainX, verbose=0)
         y_pred_test = model.predict(testX, verbose=0)
 
