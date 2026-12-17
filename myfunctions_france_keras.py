@@ -11,6 +11,8 @@ import logging
 
 logger = logging.getLogger("ceemdan_keras")
 
+import optuna
+
 from PyEMD import EMD, EEMD, CEEMDAN
 from scipy.signal import hilbert
 import ewtpy
@@ -42,6 +44,7 @@ from keras.layers import (
     GlobalAveragePooling2D
 )
 from keras import backend as K
+from keras.callbacks import EarlyStopping
 
 from sklearn import metrics
 from sklearn.ensemble import RandomForestRegressor
@@ -1244,6 +1247,8 @@ def proposed_method(
         bigru=False, transformer=False, cnn=False, hilbert=False,
         ceemdan=True, ewt=True,
         flag='', save=True,
+        use_optuna=False,
+        optuna_trials=30,
     ):
 
     pred_train = []
